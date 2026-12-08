@@ -51,6 +51,7 @@ aside h2:first-child{margin-top:0}
 .col input{width:44px;height:30px;border:1px solid var(--line);border-radius:6px;background:none;padding:2px}
 .note{font-size:13px;color:var(--mute);margin:10px 0}
 .thumbs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.thumbs button{width:48px;height:48px;padding:3px;min-height:0;background:#000 center/contain no-repeat;position:relative}.thumbs button::after{content:"×";position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:9px;background:var(--line);font-size:12px;line-height:18px;text-align:center}
+.slots{display:grid;gap:6px}.slot{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center}.slot input{font:inherit;font-size:14px;min-height:34px;padding:2px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}.slot button{min-height:34px;font-size:13px;padding:0 10px}.slot.empty .load{opacity:.4}
 .msg{font-size:13px;color:var(--acc);min-height:20px;margin-top:8px}
 </style>
 </head>
@@ -81,6 +82,9 @@ aside h2:first-child{margin-top:0}
   <aside id="ctl">
     <h2>Voreinstellungen</h2>
     <div class="presets" id="presets"></div>
+    <h2>Meine Versionen</h2>
+    <div class="slots" id="slots"></div>
+    <div class="bar" style="margin-top:6px"><button id="exportSlots" type="button">Versionen exportieren</button><label class="file">Importieren<input type="file" id="importSlots" accept=".json,application/json"></label></div>
     <h2>Quelle</h2>
     <div class="row"><label for="fps">Bildrate (fps)</label><input type="number" class="num" inputmode="decimal"><input type="range" id="fps" min="12" max="60" step="1"></div>
     <div class="chk"><input type="checkbox" id="showVid"><label for="showVid">Tänzerin in der Vorschau zeigen</label></div>
@@ -123,6 +127,24 @@ const PRESETS={
 };
 try{Object.assign(P,JSON.parse(localStorage.getItem('tropfen')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('tropfen',JSON.stringify(P))}catch(e){}};
+let SL=[];try{SL=JSON.parse(localStorage.getItem('tropfen_slots')||'[]')}catch(e){}
+while(SL.length<5)SL.push({name:'Version '+(SL.length+1),p:null});
+const saveSL=()=>{try{localStorage.setItem('tropfen_slots',JSON.stringify(SL))}catch(e){}};
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function drawSlots(){$('slots').innerHTML=SL.map((s,i)=>`<div class="slot${s.p?'':' empty'}"><input data-n="${i}" value="${esc(s.name)}" aria-label="Name Version ${i+1}"><button data-s="${i}" type="button">Speichern</button><button class="load" data-l="${i}" type="button"${s.p?'':' disabled'}>Laden</button></div>`).join('')}
+setTimeout(()=>{drawSlots();
+$('slots').addEventListener('click',e=>{const d=e.target.dataset;
+  if(d.s!==undefined){SL[+d.s].p=JSON.parse(JSON.stringify(P));saveSL();drawSlots();msg('„'+SL[+d.s].name+'" gespeichert.')}
+  if(d.l!==undefined&&SL[+d.l].p){Object.assign(P,SL[+d.l].p);syncUI();save();msg('„'+SL[+d.l].name+'" geladen.')}});
+$('slots').addEventListener('change',e=>{const i=e.target.dataset.n;if(i===undefined)return;SL[+i].name=e.target.value.trim()||('Version '+(+i+1));saveSL()});
+$('exportSlots').addEventListener('click',async()=>{const data=JSON.stringify({tropfenVersionen:SL},null,2);
+  if(dl){try{await dl.save({filename:'tropfen_versionen.json',data});msg('Versionen exportiert.')}catch(err){msg(err&&err.code==='declined'?'Export abgelehnt.':'Export nicht möglich.')}}
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download='tropfen_versionen.json';document.body.appendChild(a);a.click();a.remove();msg('Versionen exportiert.')}});
+$('importSlots').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const j=JSON.parse(await f.text());const arr=j.tropfenVersionen;if(!Array.isArray(arr))throw 0;
+    SL=arr.slice(0,5).map((s,i)=>({name:String(s&&s.name||'Version '+(i+1)).slice(0,60),p:s&&s.p&&typeof s.p==='object'?s.p:null}));while(SL.length<5)SL.push({name:'Version '+(SL.length+1),p:null});
+    saveSL();drawSlots();msg('Versionen importiert.')}catch(err){msg('Datei konnte nicht gelesen werden.')}});
+},0);
 const KEYS=['fps','thr','emit','push','spread','grav','drag','life','size','sizeR','op','soft','streak','rotR','spin'],PCT=new Set(['spread','sizeR','op','soft','rotR']);
 const toUI=(k,v)=>PCT.has(k)?Math.round(v*100):+(+v).toFixed(2),fromUI=(k,v)=>PCT.has(k)?v/100:v;
 function syncUI(){for(const k of KEYS){$(k).value=P[k];$(k).previousElementSibling.value=toUI(k,P[k])}$('showVid').checked=P.showVid;$('tint').checked=P.tint;$('orig').checked=P.orig;$('color').disabled=P.orig;$('align').checked=P.align;$('color').value=P.color;showSrc()}
