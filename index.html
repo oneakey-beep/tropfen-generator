@@ -52,6 +52,7 @@ aside h2:first-child{margin-top:0}
 .note{font-size:13px;color:var(--mute);margin:10px 0}
 .thumbs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.thumbs button{width:48px;height:48px;padding:3px;min-height:0;background:#000 center/contain no-repeat;position:relative}.thumbs button::after{content:"×";position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:9px;background:var(--line);font-size:12px;line-height:18px;text-align:center}
 .slots{display:grid;gap:6px}.slot{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center}.slot input{font:inherit;font-size:14px;min-height:34px;padding:2px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}.slot button{min-height:34px;font-size:13px;padding:0 10px}.slot.empty .load{opacity:.4}
+.seqname{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:12px;font-size:14px}.seqname input{font:inherit;font-size:14px;min-height:40px;padding:2px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);flex:1 1 220px;max-width:360px}.seqname small{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums}
 .msg{font-size:13px;color:var(--acc);min-height:20px;margin-top:8px}
 </style>
 </head>
@@ -75,6 +76,7 @@ aside h2:first-child{margin-top:0}
       <button id="cancel" hidden>Abbrechen</button>
       <span class="info" id="info">Demo · 25 fps</span>
     </div>
+    <div class="seqname"><label for="seqName">Name der Bildkette</label><input id="seqName" type="text" spellcheck="false" autocomplete="off" placeholder="tropfen"><small id="seqEx"></small></div>
     <div class="prog" id="prog"><i></i></div>
     <div class="msg" id="msg"></div>
     <p class="note">Tipp: In After Effects die PNG-Sequenz importieren, über die Tänzerin legen, Modus „Addieren" oder „Normal" (Alpha). Die Sequenz enthält nur die Tropfen.</p>
@@ -278,21 +280,26 @@ function zip(files){const parts=[],cen=[];let off=0;const enc=new TextEncoder();
 
 /* ---------- Export ---------- */
 let dl=null,cancel=false;
+const seqClean=t=>String(t||'').trim().replace(/[\\/:*?"<>|\x00-\x1f]+/g,'_').replace(/\s+/g,'_').replace(/^\.+/,'').slice(0,80)||'tropfen';
+const seqIn=$('seqName');try{seqIn.value=localStorage.getItem('tropfen_seqname')||''}catch(e){}
+const seqUpd=()=>{$('seqEx').textContent=seqClean(seqIn.value)+'_00000.png …'};seqUpd();
+seqIn.addEventListener('input',()=>{seqUpd();try{localStorage.setItem('tropfen_seqname',seqIn.value)}catch(e){}});
+seqIn.addEventListener('keydown',e=>{if(e.key==='Enter')seqIn.blur()});
 (async()=>{try{dl=await window.claude?.use?.('downloads')}catch(e){dl=null}})();
 const seek=t=>new Promise(r=>{let done=false;const fin=()=>{if(!done){done=true;r()}};if(RVFC)vid.requestVideoFrameCallback(fin);vid.onseeked=()=>{vid.onseeked=null;if(!RVFC)fin();else setTimeout(fin,300)};vid.currentTime=t});
 $('cancel').addEventListener('click',()=>cancel=true);
 $('export').addEventListener('click',async()=>{
   if(useDemo)return msg('Erst einen Clip laden, die Demo-Figur wird nicht exportiert.');
   exporting=true;cancel=false;vid.pause();clearSim();
-  const n=Math.floor(vid.duration*P.fps),files=[];$('prog').style.display='block';$('cancel').hidden=false;$('export').disabled=true;
+  const n=Math.floor(vid.duration*P.fps),files=[],base=seqClean(seqIn.value);$('prog').style.display='block';$('cancel').hidden=false;$('export').disabled=true;
   for(let i=0;i<n&&!cancel;i++){await seek(Math.min(i/P.fps+0.001,vid.duration-0.001));frame(vid);
     const b=await new Promise(r=>cv.toBlob(r,'image/png'));const u=new Uint8Array(await b.arrayBuffer());
-    files.push({name:'tropfen_'+String(i).padStart(5,'0')+'.png',data:u,crc:crc32(u)});
+    files.push({name:base+'_'+String(i).padStart(5,'0')+'.png',data:u,crc:crc32(u)});
     $('prog').firstElementChild.style.width=(100*(i+1)/n)+'%';msg('Rendere Frame '+(i+1)+' von '+n)}
   $('cancel').hidden=true;$('export').disabled=false;
   if(!cancel&&files.length){const blob=zip(files);
-    if(dl){try{await dl.save({filename:'tropfen_sequenz.zip',data:blob});msg('Gespeichert: '+files.length+' PNGs, '+(blob.size/1048576).toFixed(1)+' MB')}catch(e){msg(e&&e.code==='declined'?'Speichern abgelehnt.':'Speichern nicht möglich ('+(e&&e.code||'Fehler')+').')}}
-    else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tropfen_sequenz.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);msg('Download gestartet: '+files.length+' PNGs, '+(blob.size/1048576).toFixed(1)+' MB')}}
+    if(dl){try{await dl.save({filename:base+'.zip',data:blob});msg('Gespeichert: '+files.length+' PNGs, '+(blob.size/1048576).toFixed(1)+' MB')}catch(e){msg(e&&e.code==='declined'?'Speichern abgelehnt.':'Speichern nicht möglich ('+(e&&e.code||'Fehler')+').')}}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=base+'.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);msg('Download gestartet: '+files.length+' PNGs, '+(blob.size/1048576).toFixed(1)+' MB')}}
   else msg('Export abgebrochen.');
   $('prog').style.display='none';exporting=false;clearSim();lastT=-1;vid.currentTime=0;if(playing)vid.play().catch(()=>{})});
 
